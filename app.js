@@ -2,13 +2,50 @@ const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)]; c
 const T={tr:{home:'Ana Sayfa',shows:'Diziler',movies:'Filmler',people:'Karakterler',years:'Takvim',list:'Listem',today:'Bugün ne izlesem?'},en:{home:'Home',shows:'Shows',movies:'Movies',people:'Characters',years:'Timeline',list:'My List',today:'What should I watch?'}};
 function applyPrefs(){document.documentElement.dataset.theme=state.theme;$('#theme').value=state.theme;$('#lang').value=state.lang;let z=T[state.lang];$$('#nav button').forEach(b=>b.textContent=z[b.dataset.view]||b.textContent);$('#todayBtn').textContent=z.today}
 function filtered(a){if(!prof().kid)return a;return a.filter(x=>isMovie(x)||x.type==='animation')}
-function card(x){return `<article class="card" data-title="${esc(x.title)}"><span class="year">${x.year}</span><div class="net">${x.network}</div><h3>${x.title}</h3><p>${x.type==='teen'?'Gençlik dizisi':x.type==='movie'?'Film / özel yapım':'Çizgi dizi'}</p><button class="fav" data-fav="${esc(x.title)}">${fav(x)?'♥':'♡'}</button></article>`}
+const coverFor=x=>{const art=cmArtwork[x.title];return art?.year===x.year?art:null};
+function card(x){
+ const img=coverFor(x)?.poster;
+ const kind=x.type==='teen'?'Gençlik dizisi':x.type==='movie'?'Film / özel yapım':'Çizgi dizi';
+ const label=esc(x.title);
+ return `<article class="card cm-cover-card ${img?'has-cover':''}" data-title="${label}"><div class="cm-cover"><span class="cm-cover-fallback">${label}</span>${img?`<img alt="" loading="lazy" decoding="async" src="${esc(img)}">`:''}<span class="year">${x.year}</span><button class="fav" type="button" data-fav="${label}" aria-label="${fav(x)?'Listemden çıkar: ':'Listeme ekle: '}${label}" aria-pressed="${fav(x)}">${fav(x)?'♥':'♡'}</button></div><div class="cm-card-caption"><h3>${label}</h3><div class="net">${esc(x.network)}</div><p>${kind}</p></div></article>`;
+}
 function esc(s){return s.replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;')}
-function bindCards(root=document){root.querySelectorAll('.card[data-title]').forEach(c=>{const h=c.querySelector('h3');if(!h||h.querySelector('button'))return;const t=h.textContent,b=document.createElement('button');b.type='button';b.className='cm-card-link';b.textContent=t;h.replaceChildren(b);b.onclick=()=>openDetail(c.dataset.title);c.onclick=e=>{if(e.target.closest('button'))return;openDetail(c.dataset.title)}});root.querySelectorAll('[data-fav]').forEach(b=>b.onclick=e=>{e.stopPropagation();let t=b.dataset.fav,a=pfav(),i=a.indexOf(t);i>=0?a.splice(i,1):a.push(t);save();render();})}
+function bindCards(root=document){root.querySelectorAll('.cm-cover img').forEach(im=>{const failed=()=>{im.hidden=true;im.closest('.cm-cover-card')?.classList.remove('has-cover');};im.addEventListener('error',failed,{once:true});if(im.complete&&!im.naturalWidth)failed();});root.querySelectorAll('.card[data-title]').forEach(c=>{const h=c.querySelector('h3');if(!h||h.querySelector('button'))return;const t=h.textContent,b=document.createElement('button');b.type='button';b.className='cm-card-link';b.textContent=t;h.replaceChildren(b);b.onclick=()=>openDetail(c.dataset.title);c.onclick=e=>{if(e.target.closest('button'))return;openDetail(c.dataset.title)}});root.querySelectorAll('[data-fav]').forEach(b=>b.onclick=e=>{e.stopPropagation();let t=b.dataset.fav,a=pfav(),i=a.indexOf(t);i>=0?a.splice(i,1):a.push(t);save();render();})}
 function score(x){let s=0,a=pfav().map(t=>catalog.find(z=>z.title===t)).filter(Boolean);a.forEach(f=>{if(f.network===x.network)s+=3;if(f.type===x.type)s+=2;if(Math.abs(f.year-x.year)<4)s++});s+=((x.title.length*13+x.year)%11)/10;return s}
 function daily(){let d=new Date().toISOString().slice(0,10),seed=[...d].reduce((a,c)=>a+c.charCodeAt(0),state.profile*19+7);let a=filtered(catalog);return a[seed%a.length]}
 /* Channel and decade controls are initialized below. */
-function render(){let a=filtered(catalog),shows=a.filter(x=>!isMovie(x)),movies=a.filter(isMovie),d=daily();$('#countAll').textContent=a.length;$('#countShows').textContent=shows.length;$('#countMovies').textContent=movies.length;$('#todayTitle').textContent=d.title;$('#todayMeta').textContent=`${d.network} · ${d.year}`;let rec=[...a].filter(x=>!fav(x)).sort((x,y)=>score(y)-score(x)).slice(0,12);$('#recGrid').innerHTML=rec.map(card).join('');$('#homeGrid').innerHTML=a.filter(x=>x.year>=2000&&x.year<=2015).slice(0,18).map(card).join('');renderCatalog();$('#moviesGrid').innerHTML=movies.map(card).join('');let list=a.filter(fav);$('#listGrid').innerHTML=list.length?list.map(card).join(''):'<p class="muted">Listen henüz boş.</p>';renderPeople();renderYears();$$('.grid').forEach(bindCards)}
+const heroOrder=['Ben 10','Adventure Time','The Amazing World of Gumball','Regular Show'];
+const shelfPicks=['Ben 10','The Amazing World of Gumball','Adventure Time','Regular Show','Avatar: The Last Airbender','Gravity Falls','Teen Titans','The Owl House','Samurai Jack','Invader Zim'];
+let stageTitle='';
+function renderStage(available){
+ const choices=heroOrder.map(title=>available.find(x=>x.title===title&&coverFor(x)?.backdrop)).filter(Boolean);
+ const pick=choices.find(x=>x.title===stageTitle)||choices[0]||daily()||available[0];
+ if(!pick)return;
+ stageTitle=pick.title;
+ const display={ 'The Amazing World of Gumball':'Gumball', 'Adventure Time':'Adventure Time', 'Regular Show':'Regular Show' };
+ $('#cmStageTitle').textContent=display[pick.title]||pick.title;
+ $('#cmStageMeta').textContent=pick.network+' · '+pick.year+' · '+(isMovie(pick)?'Film / özel yapım':'Dizi');
+ const img=$('#cmStageArt'),src=coverFor(pick)?.backdrop||coverFor(pick)?.poster;
+ if(src){img.hidden=false;if(img.getAttribute('src')!==src)img.src=src;}else {img.hidden=true;img.removeAttribute('src');}
+ img.onerror=()=>{img.hidden=true;};
+ $('#heroBrowse').onclick=()=>openDetail(pick.title);
+ $('#cmStageTabs').replaceChildren(...choices.map((x,i)=>{const b=document.createElement('button');b.type='button';b.textContent=String(i+1).padStart(2,'0');b.setAttribute('aria-label','Vitrinde göster: '+x.title);b.setAttribute('aria-pressed',String(x.title===stageTitle));b.onclick=()=>{stageTitle=x.title;renderStage(available);[...$('#cmStageTabs').children][i]?.focus();};return b;}));
+}
+function mountShelf(id,rows){const el=$('#'+id);el.innerHTML=rows.map(card).join('');}
+function render(){
+ const a=filtered(catalog),shows=a.filter(x=>!isMovie(x)),movies=a.filter(isMovie);
+ $('#countAll').textContent=a.length;$('#countShows').textContent=shows.length;$('#countMovies').textContent=movies.length;
+ renderStage(a);
+ const curated=shelfPicks.map(t=>a.find(x=>x.title===t&&coverFor(x))).filter(Boolean);
+ mountShelf('cmCurated',curated.length?curated:shows.slice(0,8));
+ const order=(x,y)=>Number(!!coverFor(y))-Number(!!coverFor(x))||score(y)-score(x);
+ mountShelf('homeGrid',shows.filter(x=>x.network==='Cartoon Network').sort(order).slice(0,18));
+ mountShelf('recGrid',shows.filter(x=>['Nickelodeon','Disney Channel','Disney XD'].includes(x.network)).sort(order).slice(0,18));
+ renderCatalog();$('#moviesGrid').innerHTML=movies.map(card).join('');
+ const list=a.filter(fav);$('#listGrid').innerHTML=list.length?list.map(card).join(''):'<p class="muted">Listen henüz boş.</p>';$('#cmSavedShelf').hidden=!list.length;mountShelf('cmSaved',list.slice(0,12));
+ renderPeople();renderYears();$$('.grid').forEach(bindCards);
+}
+$$('[data-row]').forEach(b=>b.onclick=()=>{const el=document.getElementById(b.dataset.row);el?.scrollBy({left:Number(b.dataset.direction)*Math.max(180,el.clientWidth*.68),behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});});
 function show(id){$$('.view').forEach(v=>v.classList.toggle('on',v.id===id));window.scrollTo({top:0,behavior:'smooth'})}
 function renderPeople(){let f=state.cfav[state.profile]||(state.cfav[state.profile]=[]);$('#peopleGrid').innerHTML=people.map(p=>`<article class="card"><div class="net">${p.network}</div><h3>${esc(String(p.name))}</h3><p>${p.show}<br>${p.actor}</p><button class="fav" data-cfav="${esc(p.name)}">${f.includes(p.name)?'♥':'♡'}</button></article>`).join('');$$('[data-cfav]').forEach(b=>b.onclick=()=>{let i=f.indexOf(b.dataset.cfav);i>=0?f.splice(i,1):f.push(b.dataset.cfav);save();renderPeople()})}
 function renderYears(){let ys=[...new Set(filtered(catalog).map(x=>x.year))].sort((a,b)=>a-b);$('#yearGrid').innerHTML=ys.map(y=>`<button class="yearbtn" data-y="${y}"><b>${y}</b><br><span class="muted">${catalog.filter(x=>x.year===y).length} yapım</span></button>`).join('');$$('[data-y]').forEach(b=>b.onclick=()=>{let a=filtered(catalog).filter(x=>x.year==b.dataset.y);$('#yearResults').innerHTML=a.map(card).join('');bindCards($('#yearResults'))})}
@@ -27,7 +64,7 @@ function filterView(channel,era){cmFilters={channel,era};$('#cmChannel').value=c
 function chips(){
  const opts=[['all','Tüm kanallar'],...channels.map(n=>[n,n])];
  for(const [id,arr] of [['#cmChannel',opts],['#cmEra',eraList]]) $('#'+id.slice(1)).replaceChildren(...arr.map(([k,n])=>new Option(n,k)));
- $('#chips').innerHTML=channels.map((n,i)=>'<button type="button" class="cm-channel" data-cm-network="'+esc(n)+'"><span class="cm-channel-num">0'+(i+1)+'</span><b>'+channelTags[n]+'</b><small>'+n+'</small></button>').join('');
+ $('#chips').innerHTML=channels.map((n,i)=>'<button type="button" class="cm-channel" data-cm-network="'+esc(n)+'"><span class="cm-channel-num">0'+(i+1)+'</span><b>'+esc(n)+'</b></button>').join('');
  $('#homeEra').innerHTML=eraList.slice(1).map(([v,n])=>'<button class="chip" type="button" data-cm-era="'+v+'">'+n+'</button>').join('');
  $$('[data-cm-network]').forEach(b=>b.onclick=()=>{filterView(b.dataset.cmNetwork,'any');show('shows')});
  $$('[data-cm-era]').forEach(b=>b.onclick=()=>{filterView('all',b.dataset.cmEra);show('shows')});
@@ -88,7 +125,10 @@ function openDetail(title){
  if(!$('#detailModal').classList.contains('open'))cmFocus=document.activeElement;
  $('#dTitle').textContent=item.title;$('#dNet').textContent=item.network;
  $('#dMeta').textContent=item.year+' · '+(isMovie(item)?'Film / özel yapım':item.type==='teen'?'Gençlik dizisi':'Çizgi dizi');
- $('#dDesc').textContent='Cartoon Max nostalji kataloğundan.';
+ $('#dDesc').textContent='';
+ const art=$('#cmDetailArt'),url=coverFor(item)?.backdrop||coverFor(item)?.poster;
+ if(url){art.src=url;art.hidden=false;}else{art.removeAttribute('src');art.hidden=true;}
+ art.onerror=()=>{art.hidden=true;};
  $('#toggleFav').textContent=fav(item)?'✓ Listemde':'+ Listem';
  $('#watchOfficial').href='https://www.justwatch.com/tr/arama?q='+encodeURIComponent(item.title);
  $('#cmRetry').onclick=()=>loadGuide(item);
