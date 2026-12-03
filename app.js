@@ -91,7 +91,7 @@ function displayGuide(rec){
  const select=document.createElement('select');select.id='cmSeason';select.setAttribute('aria-label','Sezon seç');
  for(const n of seasons)select.add(new Option('Sezon '+n+' · '+sets.get(n).length+' bölüm',String(n)));
  const lab=cmNode('label','Sezon');lab.htmlFor=select.id;$('#seasonTabs').replaceChildren(lab,select);
- function selectSeason(){const list=sets.get(+select.value)||[];$('#eps').replaceChildren(...list.map((ep,i)=>{const li=cmNode('li','','ep');const copy=cmNode('div','');copy.append(cmNode('strong',ep.name||'İsimsiz bölüm'),cmNode('div',formatAir(ep.airdate),'muted'));li.append(cmNode('b',String(ep.number??i+1).padStart(2,'0')),copy);return li}));guideStatus(seasons.length+' sezon · '+episodes.length+' bölüm • Sezon '+select.value+': '+list.length+' bölüm');}
+ function selectSeason(){const list=sets.get(+select.value)||[];$('#eps').replaceChildren(...list.map((ep,i)=>{const li=cmNode('li','','ep');const copy=cmNode('div','');copy.append(cmNode('strong',ep.name||'İsimsiz bölüm'),cmNode('div',formatAir(ep.airdate),'muted'));li.append(cmNode('b',String(ep.number??i+1).padStart(2,'0')),copy);const play=canUseOfficial(current)?benClassicEpisodes.find(x=>x.season===ep.season&&x.episode===ep.number):null;if(play){const b=cmNode('button','YouTube’da izle','cm-ep-watch');b.type='button';b.onclick=()=>loadOfficialVideo(play,play.sources[0]);li.append(b);}return li}));guideStatus(seasons.length+' sezon · '+episodes.length+' bölüm • Sezon '+select.value+': '+list.length+' bölüm');}
  select.onchange=selectSeason;selectSeason();
 }
 async function loadGuide(item){
@@ -119,6 +119,54 @@ async function loadGuide(item){
  }catch{if(request!==guideSerial)return;guideStatus('Bölüm rehberine şu anda ulaşılamıyor.');$('#cmRetry').hidden=false;$('#cast').textContent='Oyuncu bilgisi yüklenemedi.';}
  finally{clearTimeout(timer);}
 }
+// Selected full episodes from the verified Cartoon Network Türkiye and Ben 10 YouTube channels.
+// IDs, title and owner checked against YouTube. Keep other episodes as guide entries only.
+const benClassicEpisodes=[
+ {season:1,episode:1,title:'Ve Sonra 10 Kişi Kaldı',sources:[{id:'9mGspQKZvcM',lang:'Türkçe',channel:'Cartoon Network Türkiye'},{id:'lei5bqds-xQ',lang:'İngilizce',channel:'Ben 10'}]},
+ {season:1,episode:2,title:'Washington B.C.',sources:[{id:'SfJrkFUemQA',lang:'Türkçe',channel:'Cartoon Network Türkiye'}]},
+ {season:1,episode:7,title:'Kevin 11',sources:[{id:'XqqgXszuxDs',lang:'İngilizce',channel:'Ben 10'}]},
+ {season:2,episode:8,title:'Nihai Silah',sources:[{id:'yh-_2CAZWOA',lang:'Türkçe',channel:'Cartoon Network Türkiye'}]}
+];
+function canUseOfficial(item){return item?.title==='Ben 10'&&Number(item.year)===2005&&!prof().kid}
+function stopOfficialVideo(){
+ for(const id of ['#cmVideoStage','#cmVideoStatus'])$(id).hidden=true;
+ $('#cmVideoStage').replaceChildren();$('#cmVideoLink').removeAttribute('href');
+ $('#cmVideoNow').textContent='';
+ $$('#cmVideoEpisodes button').forEach(b=>b.setAttribute('aria-pressed','false'));
+}
+function loadOfficialVideo(ep,src){
+ if(!canUseOfficial(current)||!ep.sources.includes(src)||!/^[A-Za-z0-9_-]{11}$/.test(src.id))return;
+ stopOfficialVideo();
+ const f=document.createElement('iframe');
+ f.title=ep.title+' · '+src.lang+' · resmî YouTube oynatıcısı';
+ f.referrerPolicy='strict-origin-when-cross-origin';
+ f.allow='encrypted-media; picture-in-picture; fullscreen';
+ f.allowFullscreen=true;
+ f.src='https://www.youtube-nocookie.com/embed/'+src.id+'?playsinline=1';
+ $('#cmVideoStage').append(f);$('#cmVideoStage').hidden=false;
+ $('#cmVideoStatus').hidden=false;
+ $('#cmVideoNow').textContent=ep.title+' · '+src.lang+' · '+src.channel;
+ $('#cmVideoLink').href='https://www.youtube.com/watch?v='+src.id;
+ $$('#cmVideoEpisodes button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.cmVideo===src.id)));
+ $('#cmOfficialTitle').scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
+ $('#cmOfficialTitle').focus({preventScroll:true});
+}
+function renderOfficial(item){
+ stopOfficialVideo();const ok=canUseOfficial(item),root=$('#cmOfficialPlayer'),jump=$('#cmWatchEpisodes');
+ root.hidden=jump.hidden=!ok;$('#cmVideoEpisodes').replaceChildren();
+ if(!ok)return;
+ jump.onclick=()=>{$('#cmOfficialTitle').scrollIntoView({block:'start'});$('#cmOfficialTitle').focus({preventScroll:true});};
+ for(const ep of benClassicEpisodes){
+  const row=cmNode('article','','cm-video-episode'),copy=cmNode('div','');
+  copy.append(cmNode('small','S'+ep.season+' · B'+ep.episode,'cm-video-index'),cmNode('strong',ep.title,'cm-video-title'));
+  const langs=cmNode('div','','cm-video-langs');
+  for(const src of ep.sources){
+   const b=cmNode('button',src.lang,'cm-video-lang');b.type='button';b.dataset.cmVideo=src.id;b.setAttribute('aria-label',ep.title+' · '+src.lang+' oynatıcıyı aç');b.setAttribute('aria-pressed','false');b.onclick=()=>loadOfficialVideo(ep,src);langs.append(b);
+  }
+  row.append(copy,langs);$('#cmVideoEpisodes').append(row);
+ }
+}
+
 function openDetail(title){
  const item=filtered(catalog).find(x=>x.title===title);if(!item)return;
  current=item;
@@ -132,10 +180,11 @@ function openDetail(title){
  $('#toggleFav').textContent=fav(item)?'✓ Listemde':'+ Listem';
  $('#watchOfficial').href='https://www.justwatch.com/tr/arama?q='+encodeURIComponent(item.title);
  $('#cmRetry').onclick=()=>loadGuide(item);
+ renderOfficial(item);
  drawRating();drawComments();openM('detailModal');$('.cm-detail').scrollTop=0;$('#dTitle').focus();loadGuide(item);
 }
 const closeOriginal=closeM;
-closeM=function(m){closeOriginal(m);if(m.id==='detailModal'){guideSerial++;pendingGuide?.abort();if(cmFocus?.isConnected)cmFocus.focus()}};
+closeM=function(m){closeOriginal(m);if(m.id==='detailModal'){guideSerial++;pendingGuide?.abort();stopOfficialVideo();if(cmFocus?.isConnected)cmFocus.focus()}};
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#detailModal').classList.contains('open')){e.preventDefault();closeM($('#detailModal'))}});
 
 function drawRating(){let n=state.ratings[current?.title]||0;$('#stars').innerHTML=[1,2,3,4,5].map(i=>`<button class="star" data-r="${i}">${i<=n?'★':'☆'}</button>`).join('');$$('[data-r]').forEach(b=>b.onclick=()=>{state.ratings[current.title]=+b.dataset.r;save();drawRating()})}

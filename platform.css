@@ -101,3 +101,17 @@ html[data-theme="night"] body{background:#0e1016;color:#f6f7fc}
 .cm-stage{min-height:clamp(355px,42vw,550px)}
 .cm-stage::before{background:linear-gradient(90deg,#0d101bf0 0,#0d101bbf 25%,#0d101b25 66%,transparent),linear-gradient(0deg,#0e1016 0,#0e1016a8 18%,#0e101600 56%)}
 @media(max-width:720px){.cm-stage{min-height:clamp(350px,99vw,455px)}.cm-stage-art img{object-position:72% 41%}.cm-stage::before{background:linear-gradient(0deg,#0e1016 0,#0e1016ef 15%,#0e1016ba 32%,#0f142620 72%),linear-gradient(90deg,#10142382,transparent 85%)}}
+/* Native YouTube player: dark background, no custom controls or overlay. */
+.cm-official-player{padding:clamp(16px,3vw,28px);border-bottom:1px solid var(--cm-edge)}
+.cm-official-player h3{margin:0 0 6px;font-size:1.24rem;scroll-margin-top:12px}
+.cm-video-note{margin:0 0 14px;color:var(--cm-muted);font-size:.84rem;line-height:1.43}
+.cm-video-stage{width:100%;background:#000;aspect-ratio:16/9;border:1px solid var(--cm-edge);border-radius:8px;overflow:hidden}
+.cm-video-stage iframe{display:block;width:100%;height:100%;border:0}
+.cm-video-status{display:flex;align-items:center;justify-content:space-between;gap:7px;flex-wrap:wrap;margin:8px 0 13px;color:var(--cm-muted);font-size:.80rem}
+.cm-video-status a{color:inherit;text-decoration:underline;text-underline-offset:2px}.cm-video-episodes{display:grid;gap:6px}
+.cm-video-episode{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;background:var(--cm-board);border:1px solid var(--cm-edge);border-radius:8px;padding:8px 12px}
+.cm-video-index{display:block;color:var(--cm-muted);font-size:.67rem;font-weight:650;letter-spacing:.08em}.cm-video-title{font-size:.92rem}.cm-video-langs{display:flex;flex-wrap:wrap;gap:5px}
+.cm-video-lang,.cm-ep-watch{padding:6px 9px;min-height:36px;border:1px solid var(--cm-edge);background:var(--cm-surface);color:var(--cm-text);font-size:.78rem;border-radius:6px;font-weight:700;cursor:pointer}
+.cm-video-lang[aria-pressed=true]{background:#e5e6f4;color:#252a44;border-color:#fff}
+.cm-guide .ep:has(.cm-ep-watch){flex-wrap:wrap}.cm-ep-watch{margin-left:auto}
+@media(max-width:480px){.cm-video-stage{min-height:200px}.cm-video-notice a{font-size:.75rem}.cm-guide .ep .cm-ep-watch{margin-left:0}}
