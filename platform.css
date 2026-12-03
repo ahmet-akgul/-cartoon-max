@@ -114,4 +114,6 @@ html[data-theme="night"] body{background:#0e1016;color:#f6f7fc}
 .cm-video-lang,.cm-ep-watch{padding:6px 9px;min-height:36px;border:1px solid var(--cm-edge);background:var(--cm-surface);color:var(--cm-text);font-size:.78rem;border-radius:6px;font-weight:700;cursor:pointer}
 .cm-video-lang[aria-pressed=true]{background:#e5e6f4;color:#252a44;border-color:#fff}
 .cm-guide .ep:has(.cm-ep-watch){flex-wrap:wrap}.cm-ep-watch{margin-left:auto}
-@media(max-width:480px){.cm-video-stage{min-height:200px}.cm-video-notice a{font-size:.75rem}.cm-guide .ep .cm-ep-watch{margin-left:0}}
+@media(max-width:480px){.cm-video-stage{min-height:200px}.cm-video-status a{font-size:.75rem}.cm-guide .ep .cm-ep-watch{margin-left:0}}
+.cm-video-episodes{max-height:310px;overflow:auto;scrollbar-width:thin;padding:2px 3px 2px 2px}
+@media(min-width:650px){.cm-video-episodes{grid-template-columns:repeat(2,minmax(0,1fr));align-content:start}}
