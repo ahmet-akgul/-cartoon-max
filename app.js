@@ -119,7 +119,7 @@ async function loadGuide(item){
  }catch{if(request!==guideSerial)return;guideStatus('Bölüm rehberine şu anda ulaşılamıyor.');$('#cmRetry').hidden=false;$('#cast').textContent='Oyuncu bilgisi yüklenemedi.';}
  finally{clearTimeout(timer);}
 }
-// Selected full episodes from the verified Cartoon Network Türkiye and Ben 10 YouTube channels.
+// Selected full episodes from official YouTube channels, where YouTube provides an embed.
 // IDs, title and owner checked against YouTube. Keep other episodes as guide entries only.
 const benClassicEpisodes = [
  {"season":1,"episode":1,"title":"Ve Sonra 10 Kişi Kaldı","sources":[{"id":"9mGspQKZvcM","lang":"Türkçe","channel":"Cartoon Network Türkiye"},{"id":"lei5bqds-xQ","lang":"İngilizce","channel":"Ben 10"}]},
@@ -134,7 +134,17 @@ const benClassicEpisodes = [
  {"season":4,"episode":8,"title":"Ben 10 Negatif 10’a Karşı: 1. Kısım","sources":[{"id":"7q-6Y-Zfffg","lang":"Türkçe","channel":"Cartoon Network Türkiye"}]},
  {"season":4,"episode":9,"title":"Ben 10 Negatif 10’a Karşı: 2. Kısım","sources":[{"id":"nyfRJGNHUCs","lang":"Türkçe","channel":"Cartoon Network Türkiye"}]}
 ];
-function canUseOfficial(item){return item?.title==='Ben 10'&&Number(item.year)===2005&&!prof().kid}
+const officialEpisodeLists=new Map([
+ ['Ben 10', {year:2005, episodes:benClassicEpisodes}],
+ ["The Amazing World of Gumball", {year:2011, episodes:[{"title":"İnternet Ağı","sources":[{"id":"TBaYDRohaKg","lang":"Türkçe","channel":"Cartoon Network Türkiye"}]},{"title":"Son","sources":[{"id":"lrP1_fwednM","lang":"Türkçe","channel":"Cartoon Network Türkiye"}]}]}],
+ ["Adventure Time", {year:2010, episodes:[{"title":"Şşşt!","sources":[{"id":"yKHxFkBV-Tc","lang":"Türkçe","channel":"Cartoon Network Türkiye"}]}]}],
+ ["Regular Show", {year:2010, episodes:[{"title":"Kartpostal","sources":[{"id":"KfSBAT0lJOY","lang":"Türkçe","channel":"Cartoon Network Türkiye"}]}]}]
+]);
+function officialEpisodesFor(item){
+ if(!item||prof().kid)return [];
+ const selected=officialEpisodeLists.get(item.title);
+ return selected?.year===Number(item.year)?selected.episodes:[];
+}
 function stopOfficialVideo(){
  for(const id of ['#cmVideoStage','#cmVideoStatus'])$(id).hidden=true;
  $('#cmVideoStage').replaceChildren();$('#cmVideoLink').removeAttribute('href');
@@ -142,7 +152,7 @@ function stopOfficialVideo(){
  $$('#cmVideoEpisodes button').forEach(b=>b.setAttribute('aria-pressed','false'));
 }
 function loadOfficialVideo(ep,src){
- if(!canUseOfficial(current)||!ep.sources.includes(src)||!/^[A-Za-z0-9_-]{11}$/.test(src.id))return;
+ if(!officialEpisodesFor(current).includes(ep)||!ep.sources.includes(src)||!/^[A-Za-z0-9_-]{11}$/.test(src.id))return;
  stopOfficialVideo();
  const f=document.createElement('iframe');
  f.title=ep.title+' · '+src.lang+' · resmî YouTube oynatıcısı';
@@ -159,13 +169,13 @@ function loadOfficialVideo(ep,src){
  $('#cmOfficialTitle').focus({preventScroll:true});
 }
 function renderOfficial(item){
- stopOfficialVideo();const ok=canUseOfficial(item),root=$('#cmOfficialPlayer'),jump=$('#cmWatchEpisodes');
+ stopOfficialVideo();const episodes=officialEpisodesFor(item),ok=episodes.length>0,root=$('#cmOfficialPlayer'),jump=$('#cmWatchEpisodes');
  root.hidden=jump.hidden=!ok;$('#cmVideoEpisodes').replaceChildren();
  if(!ok)return;
  jump.onclick=()=>{$('#cmOfficialTitle').scrollIntoView({block:'start'});$('#cmOfficialTitle').focus({preventScroll:true});};
- for(const ep of benClassicEpisodes){
+ for(const ep of episodes){
   const row=cmNode('article','','cm-video-episode'),copy=cmNode('div','');
-  copy.append(cmNode('small','S'+ep.season+' · B'+ep.episode,'cm-video-index'),cmNode('strong',ep.title,'cm-video-title'));
+  copy.append(cmNode('small',(Number.isInteger(ep.season)&&Number.isInteger(ep.episode)?'S'+ep.season+' · B'+ep.episode:'Tam bölüm'),'cm-video-index'),cmNode('strong',ep.title,'cm-video-title'));
   const langs=cmNode('div','','cm-video-langs');
   for(const src of ep.sources){
    const b=cmNode('button',src.lang,'cm-video-lang');b.type='button';b.dataset.cmVideo=src.id;b.setAttribute('aria-label',ep.title+' · '+src.lang+' oynatıcıyı aç');b.setAttribute('aria-pressed','false');b.onclick=()=>loadOfficialVideo(ep,src);langs.append(b);
@@ -203,4 +213,6 @@ async function hash(s){let b=await crypto.subtle.digest('SHA-256',new TextEncode
 function accountUI(){if(state.account){$('#accountState').innerHTML=`<p>Giriş yapıldı: <b>${esc(String(state.account))}</b></p><button class="btn alt" id="logout">Çıkış yap</button>`;$('#accountForms').style.display='none';$('#logout').onclick=()=>{state.account=null;save();accountUI()}}else{$('#accountState').innerHTML='';$('#accountForms').style.display='grid'}}
 function search(q){q=q.toLowerCase().trim();let a=filtered(catalog).filter(x=>x.title.toLowerCase().includes(q)).slice(0,60);let ps=people.filter(p=>p.name.toLowerCase().includes(q)||p.show.toLowerCase().includes(q)).slice(0,12);$('#searchGrid').innerHTML=a.map(card).join('')+ps.map(p=>`<article class="card" data-charshow="${esc(p.show)}"><div class="net">Karakter</div><h3>${esc(String(p.name))}</h3><p>${p.show}</p></article>`).join('');bindCards($('#searchGrid'));$$('[data-charshow]').forEach(c=>c.onclick=()=>openDetail(c.dataset.charshow))}
 $$('#nav button').forEach(b=>b.onclick=()=>show(b.dataset.view));$$('[data-go]').forEach(b=>b.onclick=()=>show(b.dataset.go));$('#searchBtn').onclick=()=>{$('#search').classList.add('open');$('#q').focus()};$('#searchClose').onclick=()=>$('#search').classList.remove('open');$('#q').oninput=e=>search(e.target.value);$('#settingsBtn').onclick=()=>openM('settingsModal');$('#profileBtn').onclick=()=>{renderProfiles();renderAv();openM('profileModal')};$('#accountBtn').onclick=()=>{accountUI();openM('accountModal')};$$('[data-close]').forEach(b=>b.onclick=()=>closeM(b.closest('.modal')));$$('.modal').forEach(m=>m.onclick=e=>{if(e.target===m)closeM(m)});$('#theme').onchange=e=>{state.theme=e.target.value;save();applyPrefs()};$('#lang').onchange=e=>{state.lang=e.target.value;save();applyPrefs()};$('#todayBtn').onclick=$('#heroToday').onclick=()=>openDetail(daily()?.title);$('#toggleFav').onclick=()=>{let a=pfav(),i=a.indexOf(current.title);i>=0?a.splice(i,1):a.push(current.title);save();$('#toggleFav').textContent=fav(current)?'✓ Listemde':'+ Listem';render()};$('#commentBtn').onclick=()=>{let t=$('#commentText').value.trim();if(!t)return;(state.comments[current.title]||(state.comments[current.title]=[])).push({by:state.account||prof().name,text:t});$('#commentText').value='';save();drawComments()};$('#addProfile').onclick=()=>{let n=$('#profileName').value.trim();if(!n)return;state.profiles.push({name:n,avatar:selAv,kid:$('#kid').checked});state.profile=state.profiles.length-1;save();closeM($('#profileModal'));render()};$('#register').onclick=async()=>{let e=$('#email').value.trim().toLowerCase(),p=$('#pass').value;if(!e||p.length<4)return alert('E-posta ve en az 4 karakter şifre gir.');state.accounts[e]=await hash(p);state.account=e;save();accountUI()};$('#login').onclick=async()=>{let e=$('#email').value.trim().toLowerCase(),p=await hash($('#pass').value);if(state.accounts[e]!==p)return alert('E-posta veya şifre yanlış.');state.account=e;save();accountUI()};chips();applyPrefs();render();
-if(new URLSearchParams(location.search).get("dizi")==="ben-10")openDetail("Ben 10");
+const showLinks=new Map([['ben-10','Ben 10'],['gumball','The Amazing World of Gumball'],['adventure-time','Adventure Time'],['surekli-dizi','Regular Show']]);
+const linkedShow=showLinks.get(new URLSearchParams(location.search).get('dizi'));
+if(linkedShow)openDetail(linkedShow);
