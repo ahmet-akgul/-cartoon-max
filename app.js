@@ -84,7 +84,7 @@ function hydratePosters(root=document){let cards=[...root.querySelectorAll('.car
 
 const videoSources=window.CARTOON_MAX_SOURCES||{};
 
-function sourcesFor(title){return Array.isArray(videoSources[title])?videoSources[title]:[]}
+function sourcesFor(title){return !prof().kid&&Object.hasOwn(videoSources,title)&&Array.isArray(videoSources[title])?videoSources[title]:[]}
 function youtubeId(value){
   value=String(value||'').trim();
   if(/^[A-Za-z0-9_-]{11}$/.test(value)) return value;
@@ -109,8 +109,9 @@ function driveId(value){
 }
 function sourceEmbed(src){
   if(src.type==='youtube'){
-    const id=youtubeId(src.id||src.url); if(!id) return '';
-    return '<iframe allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen referrerpolicy="strict-origin-when-cross-origin" src="https://www.youtube-nocookie.com/embed/'+encodeURIComponent(id)+'?rel=0"></iframe>';
+    const id=youtubeId(src.id||src.url); if(!/^[A-Za-z0-9_-]{11}$/.test(id)) return '';
+    const params=new URLSearchParams({rel:'0',playsinline:'1',hl:'tr',enablejsapi:'1',origin:location.origin});
+    return '<iframe id="cmYouTubeFrame" title="'+esc(src.label||'Resmî YouTube oynatıcısı')+'" allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin" src="https://www.youtube-nocookie.com/embed/'+id+'?'+esc(params.toString())+'"></iframe>';
   }
   if(src.type==='drive'){
     const id=driveId(src.id||src.url); if(!id) return '';
@@ -121,19 +122,81 @@ function sourceEmbed(src){
   }
   return '';
 }
+const ytNote='Bu bölüm resmî YouTube oynatıcısında açılır. Yayın hakkı ülkeye göre değişebilir.';
+let ytLoading, activeYouTube, playerSerial=0, bufferingTimer;
+function loadYouTubeApi(){
+  if(window.YT?.Player)return Promise.resolve(window.YT);
+  if(!ytLoading)ytLoading=new Promise((resolve,reject)=>{
+    const script=document.createElement('script');
+    const prior=window.onYouTubeIframeAPIReady;
+    const timeout=setTimeout(()=>reject(new Error('YouTube API zaman aşımı')),10000);
+    window.onYouTubeIframeAPIReady=()=>{
+      clearTimeout(timeout);resolve(window.YT);if(typeof prior==='function')prior();
+    };
+    script.src='https://www.youtube.com/iframe_api';
+    script.async=true;
+    script.onerror=()=>{clearTimeout(timeout);reject(new Error('YouTube API yüklenemedi'));};
+    document.head.append(script);
+  }).catch(()=>null);
+  return ytLoading;
+}
+function clearPlayer(){
+  ++playerSerial;
+  clearTimeout(bufferingTimer);
+  if(activeYouTube){try{activeYouTube.destroy();}catch{} activeYouTube=null;}
+  $('#playerStage').replaceChildren();$('#playerExternal').hidden=true;
+  $('#playerExternal').removeAttribute('href');$('#playerNotice').textContent='';
+}
 function playSource(src,index=0){
-  const stage=$('#playerStage');
-  const html=sourceEmbed(src);
+  clearPlayer(); if(!src)return;
+  const stage=$('#playerStage'), status=$('#playerNotice'), external=$('#playerExternal');
+  const html=sourceEmbed(src), serial=playerSerial;
   stage.innerHTML=html||'<div class="player-empty">Bu video kaynağı oynatılamadı.</div>';
-  $$('#playerSources .player-source').forEach((b,i)=>b.classList.toggle('on',i===index));
+  $$('#playerSources .player-source').forEach((b,i)=>{
+    b.classList.toggle('on',i===index);b.setAttribute('aria-pressed',String(i===index));
+  });
+  const frame=$('#cmYouTubeFrame');
+  if(!frame)return;
+  status.textContent=ytNote;
+  external.href='https://www.youtube.com/watch?v='+youtubeId(src.id||src.url);
+  external.hidden=false;
+  loadYouTubeApi().then(yt=>{
+    if(!yt?.Player||serial!==playerSerial||!frame.isConnected)return;
+    const update=text=>{if(serial===playerSerial)status.textContent=text;};
+    activeYouTube=new yt.Player(frame,{
+      events:{
+        onError(event){
+          if(serial!==playerSerial)return;
+          clearTimeout(bufferingTimer);
+          if(event.data===100)update('Bu video YouTube’da kaldırılmış veya gizli olabilir.');
+          else if([101,150].includes(event.data))update('YouTube bu bölümü sitede oynatmaya izin vermiyor. Yükleyicinin ve ülkenin kısıtlamaları geçerli olabilir.');
+          else if(event.data===153)update('YouTube oynatıcıyı bu tarayıcıda doğrulayamadı.');
+          else update('YouTube videoyu oynatamadı. Videonun bölge veya yayın kısıtlaması olabilir.');
+        },
+        onStateChange(event){
+          if(serial!==playerSerial)return;
+          clearTimeout(bufferingTimer);
+          if(event.data===1)update(ytNote);
+          if(event.data===3)bufferingTimer=setTimeout(()=>update('Video henüz başlamadı. Resmî kaynağı YouTube’da açmayı deneyebilirsin.'),12000);
+        },
+      }
+    });
+  });
 }
 function openPlayer(title){
   const list=sourcesFor(title);
-  if(!list.length) return;
+  if(!list.length)return;
   $('#playerTitle').textContent=title;
-  $('#playerSources').innerHTML=list.map((s,i)=>'<button class="player-source" data-play-source="'+i+'"><span><b>'+(s.label||('Video '+(i+1)))+'</b><small>'+(s.meta||s.type)+'</small></span><b>▶</b></button>').join('');
-  $$('[data-play-source]').forEach(b=>b.onclick=()=>playSource(list[+b.dataset.playSource],+b.dataset.playSource));
-  openM('playerModal'); playSource(list[0],0);
+  $('#playerSources').replaceChildren(...list.map((src,i)=>{
+    const button=document.createElement('button');button.type='button';button.className='player-source';
+    button.setAttribute('aria-pressed','false');
+    const copy=document.createElement('span'), name=document.createElement('b'), info=document.createElement('small'), arrow=document.createElement('b');
+    name.textContent=src.label||'Video '+(i+1);info.textContent=src.meta||src.type;
+    arrow.textContent='▶';arrow.setAttribute('aria-hidden','true');
+    copy.append(name,info);button.append(copy,arrow);
+    button.onclick=()=>playSource(list[i],i);return button;
+  }));
+  openM('playerModal');playSource(list[0],0);$('#playerModal [data-close]').focus();
 }
 function syncWatchButton(){
   const list=current?sourcesFor(current.title):[];
@@ -168,7 +231,7 @@ async function openDetail(title){
 }
 function drawRating(){let n=state.ratings[current?.title]||0;$('#stars').innerHTML=[1,2,3,4,5].map(i=>`<button class="star" data-r="${i}">${i<=n?'★':'☆'}</button>`).join('');$$('[data-r]').forEach(b=>b.onclick=()=>{state.ratings[current.title]=+b.dataset.r;save();drawRating()})}
 function drawComments(){let a=state.comments[current?.title]||[];$('#comments').innerHTML=a.slice().reverse().map(c=>`<div class="comment"><div><b>${c.by}</b><div>${esc(c.text)}</div></div></div>`).join('')}
-function openM(id){$('#'+id).classList.add('open')} function closeM(m){m.classList.remove('open');if(m.id==='playerModal')$('#playerStage').innerHTML=''}
+function openM(id){$('#'+id).classList.add('open')} function closeM(m){m.classList.remove('open');if(m.id==='playerModal'){clearPlayer();if($('#detailModal').classList.contains('open'))$('#watchNow').focus()}}
 function renderProfiles(){let a=state.profiles;$('#profiles').innerHTML=a.map((p,i)=>`<button class="profile" data-p="${i}"><i>${p.avatar}</i><br><b>${p.name}</b>${p.kid?'<div class="muted">Çocuk</div>':''}</button>`).join('');$$('[data-p]').forEach(b=>b.onclick=()=>{state.profile=+b.dataset.p;save();window.dispatchEvent(new Event('cartoonmax:profile-change'));closeM($('#profileModal'));render()})}
 let selAv='😎';
 function renderAv(){let a=['😎','🧸','👾','🦸','🦄','🐼','🐯','🤖','🛹','🎮','👽','⭐'];$('#avatars').innerHTML=a.map(x=>`<button class="av ${x===selAv?'on':''}" data-av="${x}">${x}</button>`).join('');$$('[data-av]').forEach(b=>b.onclick=()=>{selAv=b.dataset.av;renderAv()})}
@@ -182,6 +245,11 @@ $$('[data-close]').forEach(b=>b.onclick=()=>closeM(b.closest('.modal'))); $$('.m
 $('#theme').onchange=e=>{state.theme=e.target.value;save();applyPrefs()}; $('#lang').onchange=e=>{state.lang=e.target.value;save();applyPrefs()}; $('#todayBtn').onclick=$('#heroToday').onclick=()=>openDetail(daily());
 $('#toggleFav').onclick=()=>{let a=pfav(),i=a.indexOf(current.title);i>=0?a.splice(i,1):a.push(current.title);save();$('#toggleFav').textContent=fav(current)?'✓ Listemde':'+ Listem';render()};
 $('#watchNow').onclick=()=>current&&openPlayer(current.title);
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){const open=$$('.modal.open').at(-1);if(open)closeM(open)}});
+window.addEventListener('cartoonmax:profile-change',()=>{
+  if($('#playerModal').classList.contains('open'))closeM($('#playerModal'));
+  syncWatchButton();
+});
 $('#watchOfficial').onclick=()=>window.open('https://www.justwatch.com/tr/arama?q='+encodeURIComponent(current.title),'_blank','noopener');
 $('#commentBtn').onclick=()=>{let t=$('#commentText').value.trim();if(!t)return;(state.comments[current.title]||(state.comments[current.title]=[])).push({by:state.account||prof().name,text:t});$('#commentText').value='';save();drawComments()};
 $('#addProfile').onclick=()=>{let n=$('#profileName').value.trim();if(!n)return;state.profiles.push({name:n,avatar:selAv,kid:$('#kid').checked});state.profile=state.profiles.length-1;save();window.dispatchEvent(new Event('cartoonmax:profile-change'));closeM($('#profileModal'));render()};
@@ -189,3 +257,7 @@ $('#register').onclick=async()=>{let e=$('#email').value.trim().toLowerCase(),p=
 $('#login').onclick=async()=>{let e=$('#email').value.trim().toLowerCase(),p=await hash($('#pass').value);if(state.accounts[e]!==p)return alert('E-posta veya şifre yanlış.');state.account=e;save();accountUI()};
 chips();applyPrefs();render();
 setTimeout(()=>{let spotlight=filtered(catalog).slice(0,24); spotlight.forEach((x,i)=>setTimeout(()=>fetchPoster(x.title),i*140));},300);
+
+const showLinks=new Map([['ben-10','Ben 10'],['gumball','The Amazing World of Gumball'],['adventure-time','Adventure Time'],['surekli-dizi','Regular Show']]);
+const linkedShow=showLinks.get(new URLSearchParams(location.search).get('dizi'));
+if(linkedShow&&filtered(catalog).some(item=>item.title===linkedShow))openDetail(linkedShow);
