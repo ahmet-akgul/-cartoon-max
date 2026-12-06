@@ -120,7 +120,7 @@ async function loadGuide(item){
  finally{clearTimeout(timer);}
 }
 // The production manifest is the single list of authorized video sources.
-const officialYears=new Map([['Ben 10',2005],['The Amazing World of Gumball',2011],['Adventure Time',2010],['Regular Show',2010]]);
+const officialYears=new Map([['Ben 10',2005],['Ben 10: Alien Force',2008],['Ben 10: Ultimate Alien',2010],['Ben 10: Omniverse',2012],['Ben 10 (2016)',2016],['The Amazing World of Gumball',2011],['Adventure Time',2010],['Regular Show',2010],['Teen Titans Go!',2013],['Clarence',2014],['We Bare Bears',2015],['The Tom and Jerry Show',2014]]);
 const officialEpisodeLists=new Map();
 for(const [title,year] of officialYears){
  const byEpisode=new Map();
@@ -134,7 +134,7 @@ for(const [title,year] of officialYears){
   if(!byEpisode.has(key))byEpisode.set(key,{title:video.label,season,episode,sources:[]});
   byEpisode.get(key).sources.push({id:video.id,lang:details[0]||'YouTube',channel:details[1]||'Resmî kanal'});
  }
- officialEpisodeLists.set(title,{year,episodes:[...byEpisode.values()]});
+ officialEpisodeLists.set(title,{year,episodes:[...byEpisode.values()].sort((a,b)=>(a.season??Infinity)-(b.season??Infinity)||(a.episode??Infinity)-(b.episode??Infinity))});
 }
 function officialEpisodesFor(item){
  if(!item||prof().kid)return [];
@@ -213,8 +213,26 @@ function loadOfficialVideo(ep,src){
 }
 function renderOfficial(item){
  stopOfficialVideo();const episodes=officialEpisodesFor(item),ok=episodes.length>0,root=$('#cmOfficialPlayer'),jump=$('#cmWatchEpisodes');
- root.hidden=jump.hidden=!ok;$('#cmVideoEpisodes').replaceChildren();
+ root.hidden=jump.hidden=!ok;const list=$('#cmVideoEpisodes'),tools=$('#cmVideoFilters'),season=$('#cmVideoSeason'),search=$('#cmVideoSearch'),status=$('#cmVideoCount');
+ list.replaceChildren();season.replaceChildren();search.value='';
  if(!ok)return;
+ const seasons=[...new Set(episodes.map(e=>e.season).filter(Number.isInteger))], unknown=episodes.some(e=>e.season==null);
+ const useSeason=seasons.length>1||seasons.length===1&&unknown, useSearch=episodes.length>=8;
+ tools.hidden=!(useSeason||useSearch);$('#cmVideoSeasonWrap').hidden=!useSeason;$('#cmVideoSearchWrap').hidden=!useSearch;
+ const option=(value,label)=>Object.assign(cmNode('option',label),{value});
+ season.append(option('','Tüm sezonlar'),...seasons.map(n=>option(String(n),'Sezon '+n)));
+ if(unknown&&seasons.length)season.append(option('unknown','Sezon numarası belirtilmemiş'));
+ const norm=v=>v.toLocaleLowerCase('tr').normalize('NFD').replace(/\p{M}/gu,'').replace(/ı/g,'i');
+ function filterRows(){
+  const q=norm(search.value.trim()),sel=season.value;let visible=0;
+  for(const row of list.querySelectorAll('article')){
+   const show=(!sel||row.dataset.season===sel)&&(!q||norm(row.querySelector('strong').textContent).includes(q));
+   row.hidden=!show;visible+=show?1:0;
+  }
+  status.textContent=visible===episodes.length?episodes.length+' bölüm':visible+' / '+episodes.length+' bölüm';
+  $('#cmVideoEmpty').hidden=visible!==0;list.scrollTop=0;
+ }
+ season.onchange=search.oninput=filterRows;
  jump.onclick=()=>{$('#cmOfficialTitle').scrollIntoView({block:'start'});$('#cmOfficialTitle').focus({preventScroll:true});};
  for(const ep of episodes){
   const row=cmNode('article','','cm-video-episode'),copy=cmNode('div','');
@@ -223,8 +241,9 @@ function renderOfficial(item){
   for(const src of ep.sources){
    const b=cmNode('button',src.lang,'cm-video-lang');b.type='button';b.dataset.cmVideo=src.id;b.setAttribute('aria-label',ep.title+' · '+src.lang+' oynatıcıyı aç');b.setAttribute('aria-pressed','false');b.onclick=()=>loadOfficialVideo(ep,src);langs.append(b);
   }
-  row.append(copy,langs);$('#cmVideoEpisodes').append(row);
+  row.dataset.season=ep.season??'unknown';row.append(copy,langs);list.append(row);
  }
+ const empty=cmNode('p','Bu aramaya uygun bölüm yok.','cm-video-note');empty.id='cmVideoEmpty';empty.hidden=true;list.append(empty);filterRows();
 }
 
 function openDetail(title){
@@ -256,6 +275,6 @@ async function hash(s){let b=await crypto.subtle.digest('SHA-256',new TextEncode
 function accountUI(){if(state.account){$('#accountState').innerHTML=`<p>Giriş yapıldı: <b>${esc(String(state.account))}</b></p><button class="btn alt" id="logout">Çıkış yap</button>`;$('#accountForms').style.display='none';$('#logout').onclick=()=>{state.account=null;save();accountUI()}}else{$('#accountState').innerHTML='';$('#accountForms').style.display='grid'}}
 function search(q){q=q.toLowerCase().trim();let a=filtered(catalog).filter(x=>x.title.toLowerCase().includes(q)).slice(0,60);let ps=people.filter(p=>p.name.toLowerCase().includes(q)||p.show.toLowerCase().includes(q)).slice(0,12);$('#searchGrid').innerHTML=a.map(card).join('')+ps.map(p=>`<article class="card" data-charshow="${esc(p.show)}"><div class="net">Karakter</div><h3>${esc(String(p.name))}</h3><p>${p.show}</p></article>`).join('');bindCards($('#searchGrid'));$$('[data-charshow]').forEach(c=>c.onclick=()=>openDetail(c.dataset.charshow))}
 $$('#nav button').forEach(b=>b.onclick=()=>show(b.dataset.view));$$('[data-go]').forEach(b=>b.onclick=()=>show(b.dataset.go));$('#searchBtn').onclick=()=>{$('#search').classList.add('open');$('#q').focus()};$('#searchClose').onclick=()=>$('#search').classList.remove('open');$('#q').oninput=e=>search(e.target.value);$('#settingsBtn').onclick=()=>openM('settingsModal');$('#profileBtn').onclick=()=>{renderProfiles();renderAv();openM('profileModal')};$('#accountBtn').onclick=()=>{accountUI();openM('accountModal')};$$('[data-close]').forEach(b=>b.onclick=()=>closeM(b.closest('.modal')));$$('.modal').forEach(m=>m.onclick=e=>{if(e.target===m)closeM(m)});$('#theme').onchange=e=>{state.theme=e.target.value;save();applyPrefs()};$('#lang').onchange=e=>{state.lang=e.target.value;save();applyPrefs()};$('#todayBtn').onclick=$('#heroToday').onclick=()=>openDetail(daily()?.title);$('#toggleFav').onclick=()=>{let a=pfav(),i=a.indexOf(current.title);i>=0?a.splice(i,1):a.push(current.title);save();$('#toggleFav').textContent=fav(current)?'✓ Listemde':'+ Listem';render()};$('#commentBtn').onclick=()=>{let t=$('#commentText').value.trim();if(!t)return;(state.comments[current.title]||(state.comments[current.title]=[])).push({by:state.account||prof().name,text:t});$('#commentText').value='';save();drawComments()};$('#addProfile').onclick=()=>{let n=$('#profileName').value.trim();if(!n)return;state.profiles.push({name:n,avatar:selAv,kid:$('#kid').checked});state.profile=state.profiles.length-1;save();closeM($('#profileModal'));render()};$('#register').onclick=async()=>{let e=$('#email').value.trim().toLowerCase(),p=$('#pass').value;if(!e||p.length<4)return alert('E-posta ve en az 4 karakter şifre gir.');state.accounts[e]=await hash(p);state.account=e;save();accountUI()};$('#login').onclick=async()=>{let e=$('#email').value.trim().toLowerCase(),p=await hash($('#pass').value);if(state.accounts[e]!==p)return alert('E-posta veya şifre yanlış.');state.account=e;save();accountUI()};chips();applyPrefs();render();
-const showLinks=new Map([['ben-10','Ben 10'],['gumball','The Amazing World of Gumball'],['adventure-time','Adventure Time'],['surekli-dizi','Regular Show']]);
+const showLinks=new Map([['ben-10','Ben 10'],['gumball','The Amazing World of Gumball'],['adventure-time','Adventure Time'],['surekli-dizi','Regular Show'],['ben-10-alien-force','Ben 10: Alien Force'],['ben-10-ultimate-alien','Ben 10: Ultimate Alien'],['ben-10-omniverse','Ben 10: Omniverse'],['ben-10-2016','Ben 10 (2016)'],['teen-titans-go','Teen Titans Go!'],['clarence','Clarence'],['we-bare-bears','We Bare Bears'],['the-tom-and-jerry-show','The Tom and Jerry Show']]);
 const linkedShow=showLinks.get(new URLSearchParams(location.search).get('dizi'));
 if(linkedShow)openDetail(linkedShow);
